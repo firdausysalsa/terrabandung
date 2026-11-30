@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TerraBandung — Peta Cuaca Kota Bandung</title>
+  <title>TerraBandung — Peta Cuaca Resmi Kota Bandung (BMKG)</title>
 
   <!-- Leaflet Map & Chart.js -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -19,7 +19,6 @@
       overflow: hidden;
     }
 
-    /* Animasi Gradasi & Kilau Cahaya */
     @keyframes headerGradientMove {
       0% { background-position: 0% 50%; }
       50% { background-position: 100% 50%; }
@@ -49,7 +48,6 @@
       overflow: hidden;
     }
 
-    /* Efek sapuan cahaya melintas lembut di header */
     header::after {
       content: '';
       position: absolute;
@@ -61,7 +59,6 @@
       z-index: 1;
     }
 
-    /* Canvas animasi awan & gelombang angin di dalam header */
     #header-motion-canvas {
       position: absolute;
       inset: 0;
@@ -128,7 +125,7 @@
       border: 1px solid rgba(255, 255, 255, 0.75);
     }
     #live-clock { display: block; font-size: 11.5px; font-weight: 800; color: #0f172a; }
-    #last-updated { display: block; font-size: 10px; font-weight: 600; color: #334155; }
+    #last-updated { display: block; font-size: 10px; font-weight: 600; color: #0369a1; }
 
     .btn-refresh {
       background: #0f172a;
@@ -139,7 +136,6 @@
     }
     .btn-refresh:hover { background: #1e293b; transform: translateY(-1px); }
 
-    /* Workspace & Latar Belakang Bergerak */
     #workspace {
       position: fixed; top: 64px; left: 0; right: 0; bottom: 0;
       background: linear-gradient(135deg, #bae6fd 0%, #e0f2fe 50%, #dcfce7 100%);
@@ -154,7 +150,6 @@
       z-index: 450; pointer-events: none;
     }
 
-    /* Kotak Melayang & Panel dengan Gradasi Bergerak */
     .panel-box {
       background: linear-gradient(135deg, rgba(224, 242, 254, 0.92) 0%, rgba(207, 250, 254, 0.90) 45%, rgba(209, 250, 229, 0.92) 100%);
       background-size: 260% 260%;
@@ -204,7 +199,6 @@
     .legend-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: #334155; font-weight: 600; }
     .dot { width: 11px; height: 11px; border-radius: 3px; display: inline-block; box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
 
-    /* Panel Kanan dengan Latar Gradasi & Gelombang Bergerak */
     #detail-panel {
       position: absolute; top: 14px; right: 16px; bottom: 16px; width: 396px; max-width: 92vw;
       z-index: 900; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden;
@@ -215,7 +209,6 @@
       box-shadow: 0 12px 32px rgba(2, 132, 199, 0.16);
     }
 
-    /* Canvas animasi awan & gelombang di belakang kartu-kartu panel kanan */
     #panel-motion-canvas {
       position: absolute;
       inset: 0;
@@ -251,7 +244,7 @@
       box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
       white-space: nowrap;
     }
-    #panel-subtitle { font-size: 11.5px; font-weight: 600; color: #334155; margin-top: 4px; }
+    #panel-subtitle { font-size: 11px; font-weight: 600; color: #334155; margin-top: 4px; line-height: 1.35; }
 
     .panel-body {
       position: relative;
@@ -266,7 +259,6 @@
       gap: 11px;
     }
 
-    /* Kartu di dalam Panel Kanan: Gradasi Bergerak & Frosted Glass */
     .card {
       padding: 12px 13px; border-radius: 12px;
       background: linear-gradient(135deg, rgba(255, 255, 255, 0.78) 0%, rgba(224, 242, 254, 0.68) 50%, rgba(236, 253, 245, 0.75) 100%);
@@ -387,7 +379,7 @@
       </div>
       <div>
         <h1>Terra<span>Bandung</span></h1>
-        <p>Peta Kondisi Cuaca 30 Kecamatan Kota Bandung</p>
+        <p>Peta Kondisi Cuaca Resmi 30 Kecamatan Kota Bandung</p>
       </div>
     </div>
 
@@ -400,7 +392,7 @@
     <div class="right-bar">
       <div class="clock-box">
         <span id="live-clock">--:--:-- WIB</span>
-        <span id="last-updated">Memuat data...</span>
+        <span id="last-updated">Menghubungkan BMKG...</span>
       </div>
       <button type="button" class="btn-refresh" onclick="refreshAllData()">↻ Perbarui</button>
     </div>
@@ -427,11 +419,11 @@
     </div>
 
     <div id="map-legend" class="panel-box">
-      <strong>Kondisi Cuaca Bandung</strong>
-      <div class="legend-row"><span class="dot" style="background:#10b981;"></span> Cerah / Kondusif</div>
-      <div class="legend-row"><span class="dot" style="background:#0ea5e9;"></span> Berawan / Mendung</div>
-      <div class="legend-row"><span class="dot" style="background:#f59e0b;"></span> Waspada Hujan</div>
-      <div class="legend-row"><span class="dot" style="background:#ef4444;"></span> Siaga Genangan</div>
+      <strong>Kondisi Cuaca BMKG</strong>
+      <div class="legend-row"><span class="dot" style="background:#10b981;"></span> Cerah / Cerah Berawan</div>
+      <div class="legend-row"><span class="dot" style="background:#0ea5e9;"></span> Berawan / Berawan Tebal</div>
+      <div class="legend-row"><span class="dot" style="background:#f59e0b;"></span> Hujan Ringan / Sedang</div>
+      <div class="legend-row"><span class="dot" style="background:#ef4444;"></span> Hujan Lebat / Petir</div>
     </div>
 
     <aside id="detail-panel" class="panel-box">
@@ -444,7 +436,7 @@
         </div>
         <div class="title-row">
           <h2 id="panel-title">Kec. Cidadap</h2>
-          <span id="panel-sky" class="sky-chip">⛅ Berawan</span>
+          <span id="panel-sky" class="sky-chip">🌤️ Cerah Berawan</span>
         </div>
         <p id="panel-subtitle">Klik salah satu wilayah di peta</p>
       </div>
@@ -452,10 +444,10 @@
       <div class="panel-body">
         <div class="card">
           <div class="status-top">
-            <span>PEMBERITAHUAN CUACA</span>
+            <span>PEMBERITAHUAN CUACA RESMI</span>
             <span id="status-level" class="status-pill" style="background:#e2e8f0; color:#475569;">MEMUAT...</span>
           </div>
-          <p id="status-advice">Menarik data cuaca aktual dari Open-Meteo...</p>
+          <p id="status-advice">Mengambil data prakiraan cuaca resmi dari BMKG (api.bmkg.go.id)...</p>
         </div>
 
         <div class="kpi-grid">
@@ -480,7 +472,7 @@
         <div class="card">
           <div class="status-top">
             <span id="chart-title">PRAKIRAAN 12 JAM KE DEPAN</span>
-            <span>Open-Meteo</span>
+            <span id="chart-source">BMKG Resmi</span>
           </div>
           <div class="chart-wrap">
             <canvas id="weatherChart"></canvas>
@@ -497,16 +489,14 @@
         </div>
 
         <div class="credit-footer">
-          Data cuaca oleh <a href="https://open-meteo.com/" target="_blank">Open-Meteo</a> • Dikembangkan oleh Salsa Firdausy Kurniawan
+          Sumber cuaca resmi oleh <a href="https://data.bmkg.go.id/" target="_blank">BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)</a> • Dikembangkan oleh Salsa Firdausy Kurniawan
         </div>
       </div>
     </aside>
   </div>
 
-  <!-- Animasi Gelombang & Awan Bergerak pada Header dan Panel Kanan -->
   <script>
     (function initAtmosphereAnimations() {
-      // 1. Animasi pada Header
       const headerCanvas = document.getElementById('header-motion-canvas');
       if (headerCanvas) {
         const ctx = headerCanvas.getContext('2d');
@@ -558,7 +548,6 @@
         renderHeaderFrame();
       }
 
-      // 2. Animasi pada Panel Kanan (#detail-panel)
       const panelCanvas = document.getElementById('panel-motion-canvas');
       if (panelCanvas) {
         const pCtx = panelCanvas.getContext('2d');
@@ -583,7 +572,6 @@
           pCtx.clearRect(0, 0, pw, ph);
           pPhase += 0.02;
 
-          // Gelombang atmosfer lembut melintas di panel kanan
           for (let layer = 0; layer < 2; layer++) {
             pCtx.beginPath();
             pCtx.moveTo(0, ph);
@@ -598,7 +586,6 @@
             pCtx.fill();
           }
 
-          // Gumpalan cahaya & awan lembut melayang di belakang kartu
           panelClouds.forEach(c => {
             c.x += c.speed;
             if (c.x - c.r > pw + 40) c.x = -c.r - 40;
@@ -618,7 +605,7 @@
     })();
   </script>
 
-  <script src="bandung-data.js?v=20261130"></script>
-  <script src="app.js?v=20261130"></script>
+  <script src="bandung-data.js?v=bmkg2026"></script>
+  <script src="app.js?v=bmkg2026"></script>
 </body>
 </html>
