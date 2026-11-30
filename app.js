@@ -189,7 +189,6 @@ function initMap() {
   refreshAllData();
   setInterval(() => refreshAllData(), AUTO_REFRESH_MS);
 
-  // Segarkan otomatis jika pengguna kembali membuka tab browser
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && Date.now() - lastFetchTimestamp > 60 * 1000) {
       refreshAllData();
@@ -252,7 +251,6 @@ function setBasemap(type) {
   }
 }
 
-// Konversi waktu lokal BMKG ("YYYY-MM-DD HH:mm:ss") ke timestamp milidetik WIB (+07:00)
 function parseBmkgLocalMs(localDateStr) {
   if (!localDateStr || typeof localDateStr !== 'string') return NaN;
   const iso = localDateStr.trim().replace(' ', 'T') + '+07:00';
@@ -268,7 +266,15 @@ function formatWibClock(ms) {
   }).replace('.', ':');
 }
 
-// Normalisasi array slot prakiraan resmi BMKG (data[0].cuaca) menjadi struktur terpadu
+// Cek apakah kode/deskripsi resmi BMKG menyatakan kondisi hujan
+function isBmkgRainCondition(bmkgCode, desc) {
+  const c = Number(bmkgCode);
+  const d = String(desc || '').toLowerCase();
+  if ([60, 61, 63, 65, 80, 95, 97].includes(c)) return true;
+  if (d.includes('hujan') || d.includes('gerimis') || d.includes('petir')) return true;
+  return false;
+}
+
 function normalizeBmkgPayload(kec, rawJson) {
   const admInfo = getAdm4Info(kec);
   const dataArr = rawJson && Array.isArray(rawJson.data) ? rawJson.data : [];
@@ -282,6 +288,11 @@ function normalizeBmkgPayload(kec, rawJson) {
     const ms = s.local_datetime
       ? parseBmkgLocalMs(s.local_datetime)
       : Date.parse(s.utc_datetime ? s.utc_datetime.replace(' ', 'T') + 'Z' : s.datetime);
+    const wCode = typeof s.weather === 'number' ? s.weather : Number(s.weather || 1);
+    const wDesc = s.weather_desc || 'Cerah Berawan';
+    const rawTp = typeof s.tp === 'number' ? s.tp : Number(s.tp || 0);
+    const raining = isBmkgRainCondition(wCode, wDesc);
+
     return {
       ms,
       localLabel: formatWibClock(ms),
@@ -289,12 +300,12 @@ function normalizeBmkgPayload(kec, rawJson) {
       hu: typeof s.hu === 'number' ? s.hu : Number(s.hu || 70),
       ws: typeof s.ws === 'number' ? s.ws : Number(s.ws || 6),
       wd: s.wd || '',
-      tp: typeof s.tp === 'number' ? s.tp : Number(s.tp || 0),
+      tp: raining ? Number((rawTp > 0 ? rawTp : 0.8).toFixed(1)) : 0,
+      rawTp: Number(rawTp.toFixed(1)),
       tcc: typeof s.tcc === 'number' ? s.tcc : Number(s.tcc || 40),
-      weather: typeof s.weather === 'number' ? s.weather : Number(s.weather || 1),
-      weather_desc: s.weather_desc || 'Cerah Berawan',
-      vs_text: s.vs_text || '> 10 km',
-      analysis_date: s.analysis_date || ''
+      weather: wCode,
+      weather_desc: wDesc,
+      vs_text: s.vs_text || '> 10 km'
     };
   }).filter(s => Number.isFinite(s.ms)).sort((a, b) => a.ms - b.ms);
 
@@ -313,7 +324,6 @@ function normalizeBmkgPayload(kec, rawJson) {
   const activeSlot = parsedSlots[curIdx];
   const nextSlot = parsedSlots[curIdx + 1] || activeSlot;
 
-  // Interpolasi real-time suhu & kelembapan mengikuti menit berjalan di antara 2 slot 3-jaman BMKG
   let ratio = 0;
   if (nextSlot.ms > activeSlot.ms && nowMs >= activeSlot.ms && nowMs <= nextSlot.ms) {
     ratio = (nowMs - activeSlot.ms) / (nextSlot.ms - activeSlot.ms);
@@ -322,7 +332,6 @@ function normalizeBmkgPayload(kec, rawJson) {
   const liveHumidity = Math.round(activeSlot.hu + (nextSlot.hu - activeSlot.hu) * ratio);
   const liveWind = Number((activeSlot.ws + (nextSlot.ws - activeSlot.ws) * ratio).toFixed(1));
 
-  // Bangun seri grafik 12 jam ke depan (5 slot x 3 jam = 15 jam dari slot aktif)
   const upcomingSlots = parsedSlots.slice(curIdx, curIdx + 6);
 
   return {
@@ -330,11 +339,11 @@ function normalizeBmkgPayload(kec, rawJson) {
     adm4: admInfo.adm4,
     kelurahan: (firstEntry.lokasi && firstEntry.lokasi.desa) || admInfo.kelurahan,
     slotRange: `${activeSlot.localLabel}–${nextSlot.localLabel} WIB`,
-    analysisDate: activeSlot.analysis_date,
     current: {
       temperature_2m: liveTemp,
       relative_humidity_2m: liveHumidity,
-      precipitation: Number(activeSlot.tp.toFixed(1)),
+      precipitation: activeSlot.tp,
+      forecast_tp_3h: activeSlot.rawTp,
       wind_speed_10m: liveWind,
       wind_dir: activeSlot.wd,
       cloud_cover: Math.round(activeSlot.tcc),
@@ -375,6 +384,7 @@ function createInitialEstimate(kec) {
       temperature_2m: baseTemp,
       relative_humidity_2m: elev > 760 ? 72 : 64,
       precipitation: 0,
+      forecast_tp_3h: 0,
       wind_speed_10m: 7.0,
       wind_dir: 'SW',
       cloud_cover: elev > 780 ? 55 : 30,
@@ -386,7 +396,6 @@ function createInitialEstimate(kec) {
   };
 }
 
-// Fetch satu kecamatan dari API Publik BMKG dengan batas waktu 7 detik
 async function fetchSingleBmkgKecamatan(kec) {
   const admInfo = getAdm4Info(kec);
   const controller = new AbortController();
@@ -407,7 +416,6 @@ async function fetchSingleBmkgKecamatan(kec) {
   }
 }
 
-// Tarik data resmi BMKG untuk seluruh 30 kecamatan dalam batch terkontrol (6 per gelombang)
 async function fetchAllBandungWeather() {
   if (!fallbackKecList.length) return false;
 
@@ -428,7 +436,6 @@ async function fetchAllBandungWeather() {
     });
   }
 
-  // Jika sebagian besar berhasil dari BMKG, isi kecamatan yang gagal/timeout dari tetangga BMKG terdekat + koreksi elevasi
   if (succeeded.length > 0) {
     activeProvider = 'BMKG';
     failedKecs.forEach(kec => {
@@ -452,50 +459,7 @@ async function fetchAllBandungWeather() {
     return true;
   }
 
-  // Cadangan terakhir hanya jika server api.bmkg.go.id sedang tidak dapat diakses sama sekali
-  try {
-    const lats = fallbackKecList.map(k => k.lat).join(',');
-    const lngs = fallbackKecList.map(k => k.lng).join(',');
-    const elevs = fallbackKecList.map(k => k.elevation || 700).join(',');
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&elevation=${elevs}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,cloud_cover,wind_speed_10m&hourly=temperature_2m,cloud_cover,precipitation&timezone=Asia%2FJakarta&forecast_days=1&_t=${Date.now()}`;
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) throw new Error('Fallback gagal');
-    const raw = await res.json();
-    const list = Array.isArray(raw) ? raw : [raw];
-    activeProvider = 'Open-Meteo';
-
-    fallbackKecList.forEach((kec, idx) => {
-      const item = list[idx];
-      if (!item || !item.current) return;
-      const cur = item.current;
-      const rain = (cur.precipitation || 0) >= 0.4 ? Number(cur.precipitation.toFixed(1)) : 0;
-      const cloud = cur.cloud_cover || 40;
-      const code = rain > 0 ? 60 : (cloud > 55 ? 3 : 1);
-      const desc = rain > 0 ? 'Hujan Ringan' : (cloud > 75 ? 'Berawan Tebal' : cloud > 45 ? 'Berawan' : 'Cerah Berawan');
-
-      weatherById[kec.id] = {
-        source: 'Open-Meteo (Cadangan)',
-        adm4: getAdm4Info(kec).adm4,
-        kelurahan: getAdm4Info(kec).kelurahan,
-        slotRange: 'Aktual',
-        current: {
-          temperature_2m: cur.temperature_2m,
-          relative_humidity_2m: cur.relative_humidity_2m,
-          precipitation: rain,
-          wind_speed_10m: cur.wind_speed_10m,
-          wind_dir: '',
-          cloud_cover: cloud,
-          bmkg_code: code,
-          bmkg_desc: desc,
-          visibility: '> 10 km'
-        },
-        upcomingSlots: createInitialEstimate(kec).upcomingSlots
-      };
-    });
-    return true;
-  } catch (err) {
-    return false;
-  }
+  return false;
 }
 
 function getSkyIcon(bmkgCode, desc) {
@@ -520,27 +484,27 @@ function getWeatherStatus(kec) {
   const rain = Number(cur.precipitation || 0);
   const cloud = Number(cur.cloud_cover || 0);
   const dLower = desc.toLowerCase();
+  const raining = isBmkgRainCondition(code, desc);
 
-  // Cek slot berikutnya dari BMKG untuk peringatan dini
   const nextSlot = Array.isArray(w.upcomingSlots) && w.upcomingSlots[1] ? w.upcomingSlots[1] : null;
   const nextNote = nextSlot
     ? ` Prakiraan BMKG pukul ${nextSlot.localLabel} WIB: ${nextSlot.weather_desc} (${nextSlot.t}°C).`
     : '';
 
-  // 1. Siaga Genangan / Cuaca Ekstrem (Hujan Lebat, Hujan Petir, atau curah hujan >= 4 mm)
-  if (code === 63 || code >= 95 || dLower.includes('lebat') || dLower.includes('petir') || rain >= 4.0 || (rain >= 2.0 && (kec.elevation || 700) < 690)) {
+  // 1. Siaga Genangan / Cuaca Ekstrem (hanya jika BMKG menyatakan hujan lebat/petir)
+  if (raining && (code === 63 || code === 65 || code >= 95 || dLower.includes('lebat') || dLower.includes('petir') || rain >= 4.0 || (rain >= 2.0 && (kec.elevation || 700) < 690))) {
     return {
       level: 'SIAGA GENANGAN',
       code: 'alert',
       color: '#ef4444',
       pillBg: '#fee2e2',
       pillColor: '#b91c1c',
-      advice: `BMKG memprakirakan ${desc} (${rain} mm) di wilayah ${kec.name} (${kec.elevation} mdpl). Waspadai potensi genangan dan angin kencang di sekitar ${kec.hotspot}.${nextNote}`
+      advice: `BMKG memprakirakan ${desc} (${rain} mm) di wilayah ${kec.name} (${kec.elevation} mdpl). Waspadai potensi genangan di sekitar ${kec.hotspot}.${nextNote}`
     };
   }
 
-  // 2. Waspada Hujan (Hujan Ringan / Hujan Sedang / Hujan Lokal dari BMKG)
-  if (code === 60 || code === 61 || code === 80 || dLower.includes('hujan') || rain > 0) {
+  // 2. Waspada Hujan (hanya jika status resmi BMKG adalah Hujan Ringan / Sedang / Lokal)
+  if (raining) {
     return {
       level: 'WASPADA HUJAN',
       code: 'rain',
@@ -552,14 +516,14 @@ function getWeatherStatus(kec) {
   }
 
   // 3. Berawan / Berawan Tebal / Berkabut (kode BMKG 3, 4, 5, 10, 45)
-  if (code === 3 || code === 4 || code === 5 || code === 10 || code === 45 || dLower.includes('berawan tebal') || dLower === 'berawan' || dLower.includes('kabut')) {
+  if (code === 3 || code === 4 || code === 5 || code === 10 || code === 45 || dLower.includes('berawan tebal') || dLower === 'berawan' || dLower.includes('kabut') || dLower.includes('kabur')) {
     return {
       level: 'BERAWAN / TEDUH',
       code: 'cloudy',
       color: '#0ea5e9',
       pillBg: '#e0f2fe',
       pillColor: '#0369a1',
-      advice: `BMKG mencatat kondisi ${desc} (tutupan awan ${cloud}%) di ${kec.name} (${kec.elevation} mdpl), suhu ${cur.temperature_2m}°C tanpa hujan.${nextNote}`
+      advice: `BMKG mencatat kondisi ${desc} (tutupan awan ${cloud}%) di ${kec.name} (${kec.elevation} mdpl), suhu ${cur.temperature_2m}°C dan tidak hujan.${nextNote}`
     };
   }
 
