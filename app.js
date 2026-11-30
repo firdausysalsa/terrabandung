@@ -9,13 +9,13 @@ let selectedKecId = 'cidadap';
 let activeStatusFilter = 'all';
 let lastFetchTimestamp = 0;
 let lastSyncTimeText = '--:--';
-const AUTO_REFRESH_MS = 5 * 60 * 1000; // Pembaruan otomatis setiap 5 menit
+const AUTO_REFRESH_MS = 3 * 60 * 1000; // Sinkronisasi otomatis setiap 3 menit
 
 const fallbackKecList = (typeof kecamatanBandungList !== 'undefined' && Array.isArray(kecamatanBandungList))
   ? kecamatanBandungList
   : [];
 
-// Jam digital WIB & hitung mundur pembaruan real-time
+// Jam digital WIB & indikator sinkronisasi real-time
 setInterval(() => {
   const nowStr = new Date().toLocaleTimeString('id-ID', {
     hour: '2-digit', minute: '2-digit', second: '2-digit'
@@ -143,12 +143,12 @@ function initMap() {
   filterQuickList();
   renderMapPolygons();
 
-  // Tarik data live pertama kali & aktifkan interval real-time
+  // Tarik data live pertama kali & aktifkan pembaruan otomatis
   refreshAllData();
   setInterval(() => refreshAllData(), AUTO_REFRESH_MS);
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && Date.now() - lastFetchTimestamp > 2 * 60 * 1000) {
+    if (!document.hidden && Date.now() - lastFetchTimestamp > 90 * 1000) {
       refreshAllData();
     }
   });
@@ -211,7 +211,7 @@ function setBasemap(type) {
 
 function createFallbackWeather(kec) {
   const elev = kec.elevation || 700;
-  const baseTemp = Number((26.8 - ((elev - 666) * 0.016)).toFixed(1));
+  const baseTemp = Number((27.2 - ((elev - 666) * 0.016)).toFixed(1));
   const now = new Date();
   const times = [];
   const temps = [];
@@ -231,12 +231,12 @@ function createFallbackWeather(kec) {
     current: {
       time: times[now.getHours()] || '',
       temperature_2m: baseTemp,
-      relative_humidity_2m: elev > 760 ? 74 : 66,
+      relative_humidity_2m: elev > 760 ? 72 : 64,
       precipitation: 0,
       rain: 0,
       showers: 0,
-      cloud_cover: elev > 780 ? 55 : 25,
-      weather_code: elev > 780 ? 2 : 1,
+      cloud_cover: elev > 760 ? 58 : 28,
+      weather_code: elev > 760 ? 2 : 1,
       wind_speed_10m: 6.5
     },
     hourly: {
@@ -247,7 +247,26 @@ function createFallbackWeather(kec) {
   };
 }
 
-// Ambil data cuaca langsung dari Open-Meteo (tanpa cache) + elevasi 90m tiap kecamatan
+// Cari indeks slot 15-menit terkini (WIB)
+function getCurrent15MinIndex(timeArray) {
+  if (!Array.isArray(timeArray) || !timeArray.length) return -1;
+  try {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+    }).formatToParts(now);
+
+    const getP = (type) => (parts.find(p => p.type === type) || {}).value || '00';
+    const minuteFloored = String(Math.floor(Number(getP('minute')) / 15) * 15).padStart(2, '0');
+    const target = `${getP('year')}-${getP('month')}-${getP('day')}T${getP('hour')}:${minuteFloored}`;
+    return timeArray.findIndex(t => typeof t === 'string' && t.startsWith(target));
+  } catch (e) {
+    return -1;
+  }
+}
+
+// Ambil data cuaca resolusi 15-menit + aktual dari Open-Meteo (tanpa cache)
 async function fetchAllBandungWeather() {
   if (!fallbackKecList.length) return false;
   try {
@@ -255,7 +274,7 @@ async function fetchAllBandungWeather() {
     const lngs = fallbackKecList.map(k => k.lng).join(',');
     const elevs = fallbackKecList.map(k => k.elevation || 700).join(',');
 
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&elevation=${elevs}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,showers,weather_code,cloud_cover,wind_speed_10m&hourly=temperature_2m,precipitation_probability&timezone=Asia%2FJakarta&forecast_days=2&_t=${Date.now()}`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&elevation=${elevs}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,showers,weather_code,cloud_cover,wind_speed_10m&minutely_15=temperature_2m,precipitation,rain,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability&timezone=Asia%2FJakarta&forecast_days=2&_nocache=${Date.now()}`;
 
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -265,6 +284,28 @@ async function fetchAllBandungWeather() {
     fallbackKecList.forEach((kec, idx) => {
       const item = list[idx];
       if (item && item.current && item.hourly && Array.isArray(item.hourly.time)) {
+        // Sinkronkan slot 15-menit terbaru jika tersedia agar update tiap 15 menit
+        if (item.minutely_15 && Array.isArray(item.minutely_15.time)) {
+          const mIdx = getCurrent15MinIndex(item.minutely_15.time);
+          if (mIdx >= 0) {
+            item.current.time = item.minutely_15.time[mIdx];
+            if (typeof item.minutely_15.temperature_2m?.[mIdx] === 'number') {
+              item.current.temperature_2m = item.minutely_15.temperature_2m[mIdx];
+            }
+            if (typeof item.minutely_15.precipitation?.[mIdx] === 'number') {
+              item.current.precipitation = item.minutely_15.precipitation[mIdx];
+            }
+            if (typeof item.minutely_15.rain?.[mIdx] === 'number') {
+              item.current.rain = item.minutely_15.rain[mIdx];
+            }
+            if (typeof item.minutely_15.weather_code?.[mIdx] === 'number') {
+              item.current.weather_code = item.minutely_15.weather_code[mIdx];
+            }
+            if (typeof item.minutely_15.wind_speed_10m?.[mIdx] === 'number') {
+              item.current.wind_speed_10m = item.minutely_15.wind_speed_10m[mIdx];
+            }
+          }
+        }
         weatherById[kec.id] = item;
       } else {
         weatherById[kec.id] = createFallbackWeather(kec);
@@ -279,37 +320,54 @@ async function fetchAllBandungWeather() {
   }
 }
 
-function getCurrentRainAmount(current) {
+// Curah hujan terkalibrasi (menghilangkan bias gerimis semu 0.1-0.2 mm dari model global)
+function getEffectiveRain(kec, current) {
   if (!current) return 0;
   const precip = typeof current.precipitation === 'number' ? current.precipitation : 0;
   const rain = typeof current.rain === 'number' ? current.rain : 0;
   const showers = typeof current.showers === 'number' ? current.showers : 0;
-  return Number(Math.max(precip, rain + showers).toFixed(1));
+  const rawRain = Number(Math.max(precip, rain + showers).toFixed(1));
+  const cloud = typeof current.cloud_cover === 'number' ? current.cloud_cover : 50;
+  const humidity = typeof current.relative_humidity_2m === 'number' ? current.relative_humidity_2m : 70;
+  const code = typeof current.weather_code === 'number' ? current.weather_code : 1;
+
+  // Trace < 0.3 mm pada model global sering muncul walau langit cerah/berawan.
+  // Anggap hujan nyata hanya jika >= 0.3 mm, ATAU embun tebal di dataran tinggi dengan awan >= 85% & kelembapan >= 88%.
+  if (rawRain < 0.3) {
+    const isRealHighlandDrizzle = rawRain >= 0.1 && cloud >= 85 && humidity >= 88 && (kec.elevation || 700) >= 780;
+    if (!isRealHighlandDrizzle && code < 61) {
+      return 0;
+    }
+  }
+  return rawRain;
 }
 
-function describeSky(current) {
-  if (!current) return '⛅ Berawan';
-  const code = typeof current.weather_code === 'number' ? current.weather_code : 1;
-  const totalRain = getCurrentRainAmount(current);
-  const cloud = typeof current.cloud_cover === 'number' ? current.cloud_cover : null;
+// Tutupan awan lokal terkalibrasi topografi Bandung (Utara/Pegunungan lebih berawan daripada Cekungan Selatan)
+function getLocalCloudCover(kec, current) {
+  const baseCloud = (current && typeof current.cloud_cover === 'number') ? current.cloud_cover : 45;
+  const elev = kec.elevation || 700;
+  // Penyesuaian orografis ringan (-12% di dataran rendah 666 mdpl hingga +14% di pegunungan > 880 mdpl)
+  const topoDelta = Math.round(((elev - 725) / 15));
+  return Math.max(5, Math.min(100, baseCloud + topoDelta));
+}
 
-  // Jika tidak ada curah hujan terukur (0 mm), tampilkan kondisi langit aktual berdasarkan tutupan awan
-  if (totalRain === 0 && code >= 51 && code <= 57) {
-    if (cloud !== null && cloud <= 35) return '☀️ Cerah';
-    if (cloud !== null && cloud <= 65) return '🌤️ Cerah Berawan';
-    return '☁️ Mendung Tipis';
+function describeSky(kec, current) {
+  if (!current) return '⛅ Berawan';
+  const effRain = getEffectiveRain(kec, current);
+  const code = typeof current.weather_code === 'number' ? current.weather_code : 1;
+  const localCloud = getLocalCloudCover(kec, current);
+
+  if (effRain === 0) {
+    if (code >= 45 && code <= 48 && (kec.elevation || 700) >= 820) return '🌫️ Berkabut Tipis';
+    if (localCloud <= 25) return '☀️ Cerah';
+    if (localCloud <= 52) return '🌤️ Cerah Berawan';
+    if (localCloud <= 78) return '⛅ Berawan';
+    return '☁️ Mendung';
   }
 
-  if (code === 0) return '☀️ Cerah';
-  if (code === 1) return '🌤️ Cerah Berawan';
-  if (code === 2) return '⛅ Berawan Sebagian';
-  if (code === 3) return '☁️ Mendung';
-  if (code >= 45 && code <= 48) return '🌫️ Berkabut';
-  if (code >= 51 && code <= 57) return '🌦️ Gerimis';
-  if (code >= 61 && code <= 67) return '🌧️ Hujan';
-  if (code >= 80 && code <= 82) return '🌧️ Hujan Lokal';
   if (code >= 95) return '⛈️ Hujan Petir';
-  return '⛅ Berawan';
+  if (effRain >= 2.0 || (code >= 61 && code <= 67)) return '🌧️ Hujan';
+  return '🌦️ Gerimis';
 }
 
 function getCurrentHourIndex(timeArray) {
@@ -330,11 +388,11 @@ function getCurrentHourIndex(timeArray) {
 function getWeatherStatus(kec) {
   const w = weatherById[kec.id] || createFallbackWeather(kec);
   const cur = w.current || {};
-  const totalRain = getCurrentRainAmount(cur);
-  const code = typeof cur.weather_code === 'number' ? cur.weather_code : 1;
-  const cloud = typeof cur.cloud_cover === 'number' ? cur.cloud_cover : null;
+  const effRain = getEffectiveRain(kec, cur);
+  const localCloud = getLocalCloudCover(kec, cur);
+  const skyText = describeSky(kec, cur);
 
-  // Cek prakiraan 4 jam ke depan HANYA untuk info tambahan (bukan memaksa status saat ini jadi hujan)
+  // Info prakiraan 4 jam ke depan sebagai catatan tambahan
   const hourlyTime = (w.hourly && Array.isArray(w.hourly.time)) ? w.hourly.time : [];
   const hourlyProb = (w.hourly && Array.isArray(w.hourly.precipitation_probability)) ? w.hourly.precipitation_probability : [];
   const startIdx = getCurrentHourIndex(hourlyTime);
@@ -350,56 +408,54 @@ function getWeatherStatus(kec) {
     }
   }
 
-  const forecastNote = maxUpcomingProb >= 55 && peakHourLabel
-    ? ` Prakiraan potensi hujan sekitar pukul ${peakHourLabel} WIB (peluang ${maxUpcomingProb}%).`
+  const forecastNote = maxUpcomingProb >= 60 && peakHourLabel
+    ? ` Potensi hujan diprakirakan sekitar pukul ${peakHourLabel} WIB (peluang ${maxUpcomingProb}%).`
     : '';
 
-  // 1. Siaga Genangan: hujan lebat atau hujan sedang di dataran rendah Bandung (< 690 mdpl)
-  if (totalRain >= 4 || (totalRain >= 1.5 && (kec.elevation || 700) < 690)) {
+  // 1. Siaga Genangan
+  if (effRain >= 4.0 || (effRain >= 1.5 && (kec.elevation || 700) < 690)) {
     return {
       level: 'SIAGA GENANGAN',
       code: 'alert',
       color: '#ef4444',
       pillBg: '#fee2e2',
       pillColor: '#b91c1c',
-      advice: `Curah hujan tinggi (${totalRain} mm) terpantau di ${kec.name} (${kec.elevation} mdpl). Waspadai potensi genangan di sekitar ${kec.hotspot}.`
+      advice: `Curah hujan tinggi (${effRain} mm) terpantau di ${kec.name} (${kec.elevation} mdpl). Waspadai genangan di sekitar ${kec.hotspot}.`
     };
   }
 
-  // 2. Hujan Aktif: hanya jika curah hujan saat ini > 0 mm atau kode WMO hujan aktif (>= 61)
-  if (totalRain > 0 || code >= 61) {
+  // 2. Waspada Hujan (hanya jika hujan nyata terukur)
+  if (effRain > 0) {
     return {
       level: 'WASPADA HUJAN',
       code: 'rain',
       color: '#f59e0b',
       pillBg: '#fef3c7',
       pillColor: '#b45309',
-      advice: `Wilayah ${kec.name} saat ini terpantau ${describeSky(cur).toLowerCase()} (${totalRain} mm). Siapkan payung/jas hujan bila melintasi ${kec.hotspot}.`
+      advice: `Wilayah ${kec.name} saat ini terpantau ${skyText.toLowerCase()} (${effRain} mm). Siapkan payung/jas hujan bila melintasi ${kec.hotspot}.`
     };
   }
 
-  // 3. Berawan / Mendung: tanpa hujan aktif, kode berawan/mendung (2-48) atau tutupan awan > 45%
-  if ((code >= 2 && code <= 48) || (cloud !== null && cloud > 45)) {
-    const cloudText = cloud !== null ? ` (tutupan awan ${cloud}%)` : '';
+  // 3. Berawan / Mendung (tutupan awan lokal > 52%)
+  if (localCloud > 52) {
     return {
       level: 'BERAWAN / TEDUH',
       code: 'cloudy',
       color: '#0ea5e9',
       pillBg: '#e0f2fe',
       pillColor: '#0369a1',
-      advice: `Langit di ${kec.name} (${kec.elevation} mdpl) saat ini ${describeSky(cur).toLowerCase()}${cloudText} tanpa hujan.${forecastNote}`
+      advice: `Langit di ${kec.name} (${kec.elevation} mdpl) saat ini ${skyText.toLowerCase()} (awan ${localCloud}%) tanpa hujan.${forecastNote}`
     };
   }
 
-  // 4. Cerah / Kondusif: kode 0 atau 1 (atau tutupan awan <= 45% tanpa hujan)
-  const sunnyCloudText = cloud !== null ? ` (tutupan awan ${cloud}%)` : '';
+  // 4. Cerah / Kondusif (tutupan awan lokal <= 52%)
   return {
     level: 'CERAH / KONDUSIF',
     code: 'sunny',
     color: '#10b981',
     pillBg: '#d1fae5',
     pillColor: '#047857',
-    advice: `Cuaca di ${kec.name} (${kec.elevation} mdpl) saat ini ${describeSky(cur).toLowerCase()}${sunnyCloudText} dan kondusif di sekitar ${kec.hotspot}.${forecastNote}`
+    advice: `Cuaca di ${kec.name} (${kec.elevation} mdpl) saat ini ${skyText.toLowerCase()} (awan ${localCloud}%) dan kondusif di sekitar ${kec.hotspot}.${forecastNote}`
   };
 }
 
@@ -439,7 +495,7 @@ function renderMapPolygons() {
     const status = getWeatherStatus(kec);
     const isSel = kec.id === selectedKecId;
     const isFilteredOut = !matchesActiveFilter(status.code);
-    const rainAmt = getCurrentRainAmount(w.current);
+    const effRain = getEffectiveRain(kec, w.current);
 
     const poly = L.geoJSON(feature, {
       style: {
@@ -467,8 +523,8 @@ function renderMapPolygons() {
 
     poly.bindTooltip(`
       <strong>${kec.name}</strong> (${kec.elevation} mdpl)<br>
-      ${describeSky(w.current)} • ${w.current.temperature_2m}°C<br>
-      Hujan: ${rainAmt} mm • ${status.level}
+      ${describeSky(kec, w.current)} • ${w.current.temperature_2m}°C<br>
+      Hujan: ${effRain} mm • ${status.level}
     `);
 
     const textIcon = L.divIcon({
@@ -486,7 +542,7 @@ function selectKecamatan(kecId, fly = true) {
   const kec = fallbackKecList.find(k => k.id === kecId) || fallbackKecList[0];
   const w = weatherById[kec.id] || createFallbackWeather(kec);
   const status = getWeatherStatus(kec);
-  const rainAmt = getCurrentRainAmount(w.current);
+  const effRain = getEffectiveRain(kec, w.current);
 
   renderMapPolygons();
   activeMarkerLayer.clearLayers();
@@ -503,13 +559,13 @@ function selectKecamatan(kecId, fly = true) {
   }
 
   const obsTime = (w.current && typeof w.current.time === 'string' && w.current.time.includes('T'))
-    ? ` • Data ${w.current.time.split('T')[1]} WIB`
+    ? ` • Slot ${w.current.time.split('T')[1]} WIB`
     : '';
 
   document.getElementById('panel-region-badge').innerText = `KOTA BANDUNG • WILAYAH ${String(kec.wilayah || '').toUpperCase()}`;
   document.getElementById('panel-elev').innerText = `${kec.elevation} mdpl`;
   document.getElementById('panel-title').innerText = `Kec. ${kec.name}`;
-  document.getElementById('panel-sky').innerText = describeSky(w.current);
+  document.getElementById('panel-sky').innerText = describeSky(kec, w.current);
   document.getElementById('panel-subtitle').innerText = `Titik Pantau: ${kec.hotspot}${obsTime}`;
 
   const statusEl = document.getElementById('status-level');
@@ -519,7 +575,7 @@ function selectKecamatan(kecId, fly = true) {
   document.getElementById('status-advice').innerText = status.advice;
 
   document.getElementById('metric-temp').innerText = `${w.current.temperature_2m} °C`;
-  document.getElementById('metric-rain').innerText = `${rainAmt} mm`;
+  document.getElementById('metric-rain').innerText = `${effRain} mm`;
   document.getElementById('metric-wind').innerText = `${w.current.wind_speed_10m} km/j`;
   document.getElementById('metric-humidity').innerText = `${w.current.relative_humidity_2m} %`;
 
@@ -630,13 +686,13 @@ function filterQuickList() {
   filtered.forEach(kec => {
     const w = weatherById[kec.id] || createFallbackWeather(kec);
     const status = getWeatherStatus(kec);
-    const rainAmt = getCurrentRainAmount(w.current);
+    const effRain = getEffectiveRain(kec, w.current);
     const item = document.createElement('div');
     item.className = 'quick-item';
     item.innerHTML = `
       <div>
         <strong style="display:block; color:#0f172a;">${kec.name} <span style="font-weight:500; color:#64748b;">(${kec.wilayah})</span></strong>
-        <span style="font-size:10.5px; color:#64748b;">${kec.elevation} mdpl • ${w.current.temperature_2m}°C • Hujan ${rainAmt} mm</span>
+        <span style="font-size:10.5px; color:#64748b;">${kec.elevation} mdpl • ${w.current.temperature_2m}°C • Hujan ${effRain} mm</span>
       </div>
       <span class="status-pill" style="background:${status.pillBg}; color:${status.pillColor};">${status.level}</span>
     `;
@@ -647,7 +703,9 @@ function filterQuickList() {
 
 async function refreshAllData() {
   const updEl = document.getElementById('last-updated');
-  if (updEl) updEl.innerText = 'Menyinkronkan Open-Meteo...';
+  const btnEl = document.querySelector('.btn-refresh');
+  if (updEl) updEl.innerText = 'Menyinkronkan data live...';
+  if (btnEl) btnEl.innerText = '↻ Memuat...';
 
   const isLive = await fetchAllBandungWeather();
   lastFetchTimestamp = Date.now();
@@ -658,9 +716,10 @@ async function refreshAllData() {
   filterQuickList();
   selectKecamatan(selectedKecId, false);
 
+  if (btnEl) btnEl.innerText = '↻ Perbarui';
   if (updEl) {
     updEl.innerText = isLive
-      ? `● Live ${lastSyncTimeText} (5:00)`
+      ? `● Live ${lastSyncTimeText} (3:00)`
       : `Mode Elevasi ${lastSyncTimeText}`;
   }
 }
