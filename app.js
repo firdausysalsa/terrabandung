@@ -10,6 +10,7 @@ let activeStatusFilter = 'all';
 let lastFetchTimestamp = 0;
 let lastSyncTimeText = '--:--';
 let activeProvider = 'BMKG';
+let lastActiveSlotMs = 0;
 const AUTO_REFRESH_MS = 3 * 60 * 1000; // Sinkronisasi ulang setiap 3 menit
 
 const fallbackKecList = (typeof kecamatanBandungList !== 'undefined' && Array.isArray(kecamatanBandungList))
@@ -18,36 +19,36 @@ const fallbackKecList = (typeof kecamatanBandungList !== 'undefined' && Array.is
 
 // Kode Wilayah Resmi Kemendagri/BPS Tingkat Kelurahan (adm4) untuk 30 Kecamatan Kota Bandung
 const BMKG_ADM4_MAP = {
-  sukasari:       { adm4: '32.73.01.1002', kelurahan: 'Gegerkalong' },
-  coblong:        { adm4: '32.73.02.1006', kelurahan: 'Dago' },
-  babakanciparay: { adm4: '32.73.03.1002', kelurahan: 'Babakan Ciparay' },
-  bojongloakaler: { adm4: '32.73.04.1004', kelurahan: 'Kopo' },
-  andir:          { adm4: '32.73.05.1004', kelurahan: 'Garuda' },
-  cicendo:        { adm4: '32.73.06.1002', kelurahan: 'Husen Sastranegara' },
-  sukajadi:       { adm4: '32.73.07.1002', kelurahan: 'Pasteur' },
-  cidadap:        { adm4: '32.73.08.1001', kelurahan: 'Ciumbuleuit' },
-  bandungwetan:   { adm4: '32.73.09.1002', kelurahan: 'Citarum' },
-  astanaanyar:    { adm4: '32.73.10.1001', kelurahan: 'Cibadak' },
-  regol:          { adm4: '32.73.11.1002', kelurahan: 'Balonggede' },
-  batununggal:    { adm4: '32.73.12.1004', kelurahan: 'Kacapiring' },
-  lengkong:       { adm4: '32.73.13.1007', kelurahan: 'Turangga' },
-  cibeunyingkidul:{ adm4: '32.73.14.1002', kelurahan: 'Cikutra' },
-  bandungkulon:   { adm4: '32.73.15.1006', kelurahan: 'Cijerah' },
-  kiaracondong:   { adm4: '32.73.16.1001', kelurahan: 'Babakansari' },
-  bojongloakidul: { adm4: '32.73.17.1001', kelurahan: 'Cibaduyut' },
-  cibeunyingkaler:{ adm4: '32.73.18.1001', kelurahan: 'Cigadung' },
-  sumurbandung:   { adm4: '32.73.19.1002', kelurahan: 'Braga' },
-  antapani:       { adm4: '32.73.20.1003', kelurahan: 'Antapani Tengah' },
-  bandungkidul:   { adm4: '32.73.21.1001', kelurahan: 'Batununggal' },
-  buahbatu:       { adm4: '32.73.22.1003', kelurahan: 'Margasari' },
-  rancasari:      { adm4: '32.73.23.1001', kelurahan: 'Cipamokolan' },
-  arcamanik:      { adm4: '32.73.24.1002', kelurahan: 'Cisaranten Endah' },
-  cibiru:         { adm4: '32.73.25.1001', kelurahan: 'Cipadung' },
-  ujungberung:    { adm4: '32.73.26.1001', kelurahan: 'Cigending' },
-  gedebage:       { adm4: '32.73.27.1002', kelurahan: 'Cisaranten Kidul' },
-  panyileukan:    { adm4: '32.73.28.1001', kelurahan: 'Cipadung Kidul' },
-  cinambo:        { adm4: '32.73.29.1003', kelurahan: 'Pakemitan' },
-  mandalajati:    { adm4: '32.73.30.1001', kelurahan: 'Jatihandap' }
+  sukasari:        { adm4: '32.73.01.1002', kelurahan: 'Gegerkalong' },
+  coblong:         { adm4: '32.73.02.1006', kelurahan: 'Dago' },
+  babakanciparay:  { adm4: '32.73.03.1002', kelurahan: 'Babakan Ciparay' },
+  bojongloakaler:  { adm4: '32.73.04.1004', kelurahan: 'Kopo' },
+  andir:           { adm4: '32.73.05.1004', kelurahan: 'Garuda' },
+  cicendo:         { adm4: '32.73.06.1002', kelurahan: 'Husen Sastranegara' },
+  sukajadi:        { adm4: '32.73.07.1002', kelurahan: 'Pasteur' },
+  cidadap:         { adm4: '32.73.08.1001', kelurahan: 'Ciumbuleuit' },
+  bandungwetan:    { adm4: '32.73.09.1002', kelurahan: 'Citarum' },
+  astanaanyar:     { adm4: '32.73.10.1001', kelurahan: 'Cibadak' },
+  regol:           { adm4: '32.73.11.1002', kelurahan: 'Balonggede' },
+  batununggal:     { adm4: '32.73.12.1004', kelurahan: 'Kacapiring' },
+  lengkong:        { adm4: '32.73.13.1007', kelurahan: 'Turangga' },
+  cibeunyingkidul: { adm4: '32.73.14.1002', kelurahan: 'Cikutra' },
+  bandungkulon:    { adm4: '32.73.15.1006', kelurahan: 'Cijerah' },
+  kiaracondong:    { adm4: '32.73.16.1001', kelurahan: 'Babakansari' },
+  bojongloakidul:  { adm4: '32.73.17.1001', kelurahan: 'Cibaduyut' },
+  cibeunyingkaler: { adm4: '32.73.18.1001', kelurahan: 'Cigadung' },
+  sumurbandung:    { adm4: '32.73.19.1002', kelurahan: 'Braga' },
+  antapani:        { adm4: '32.73.20.1003', kelurahan: 'Antapani Tengah' },
+  bandungkidul:    { adm4: '32.73.21.1001', kelurahan: 'Batununggal' },
+  buahbatu:        { adm4: '32.73.22.1003', kelurahan: 'Margasari' },
+  rancasari:       { adm4: '32.73.23.1001', kelurahan: 'Cipamokolan' },
+  arcamanik:       { adm4: '32.73.24.1002', kelurahan: 'Cisaranten Endah' },
+  cibiru:          { adm4: '32.73.25.1001', kelurahan: 'Cipadung' },
+  ujungberung:     { adm4: '32.73.26.1001', kelurahan: 'Cigending' },
+  gedebage:        { adm4: '32.73.27.1002', kelurahan: 'Cisaranten Kidul' },
+  panyileukan:     { adm4: '32.73.28.1001', kelurahan: 'Cipadung Kidul' },
+  cinambo:         { adm4: '32.73.29.1003', kelurahan: 'Pakemitan' },
+  mandalajati:     { adm4: '32.73.30.1001', kelurahan: 'Jatihandap' }
 };
 
 function getAdm4Info(kec) {
@@ -55,26 +56,81 @@ function getAdm4Info(kec) {
   return BMKG_ADM4_MAP[norm] || { adm4: '32.73.19.1002', kelurahan: kec.name };
 }
 
-// Jam digital WIB & pembaruan indikator real-time setiap detik
-setInterval(() => {
-  const now = new Date();
-  const nowStr = now.toLocaleTimeString('id-ID', {
+function getWibHour(ms) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Jakarta',
-    hour: '2-digit', minute: '2-digit', second: '2-digit'
-  });
+    hour: '2-digit',
+    hour12: false
+  }).formatToParts(new Date(ms));
+  const hPart = parts.find(p => p.type === 'hour');
+  return hPart ? Number(hPart.value) : 12;
+}
+
+function formatWibClock(ms, withSeconds = false) {
+  if (!Number.isFinite(ms)) return '--:--';
+  const opts = {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  };
+  if (withSeconds) opts.second = '2-digit';
+  return new Date(ms).toLocaleTimeString('id-ID', opts).replace(/\./g, ':');
+}
+
+function parseBmkgSlotMs(slot) {
+  if (slot.utc_datetime && typeof slot.utc_datetime === 'string') {
+    const utcMs = Date.parse(slot.utc_datetime.trim().replace(' ', 'T') + 'Z');
+    if (Number.isFinite(utcMs)) return utcMs;
+  }
+  if (slot.local_datetime && typeof slot.local_datetime === 'string') {
+    const localMs = Date.parse(slot.local_datetime.trim().replace(' ', 'T') + '+07:00');
+    if (Number.isFinite(localMs)) return localMs;
+  }
+  if (slot.datetime) {
+    const isoMs = Date.parse(slot.datetime);
+    if (Number.isFinite(isoMs)) return isoMs;
+  }
+  return NaN;
+}
+
+// Pembaruan jam digital WIB real-time setiap detik & deteksi pergantian slot otomatis
+function updateLiveClockTick() {
+  const nowMs = Date.now();
   const clockEl = document.getElementById('live-clock');
-  if (clockEl) clockEl.innerText = `${nowStr} WIB`;
+  if (clockEl) clockEl.innerText = `${formatWibClock(nowMs, true)} WIB`;
 
   const updEl = document.getElementById('last-updated');
   if (updEl && lastFetchTimestamp > 0) {
-    const remainingSec = Math.max(0, Math.ceil((AUTO_REFRESH_MS - (Date.now() - lastFetchTimestamp)) / 1000));
+    const remainingSec = Math.max(0, Math.ceil((AUTO_REFRESH_MS - (nowMs - lastFetchTimestamp)) / 1000));
     const min = Math.floor(remainingSec / 60);
     const sec = String(remainingSec % 60).padStart(2, '0');
     updEl.innerText = `● ${activeProvider} Live ${lastSyncTimeText} (${min}:${sec})`;
   }
-}, 1000);
 
-// Animasi latar belakang bergerak di atas peta: awan lembut & garis angin
+  // Jika jam WIB melewati batas slot 3-jaman BMKG, langsung perbarui tampilan ke slot terbaru
+  const sample = weatherById[selectedKecId];
+  if (sample && Array.isArray(sample.allSlots) && sample.allSlots.length > 1) {
+    const activeSlot = getCurrentSlotFromList(sample.allSlots, nowMs);
+    if (activeSlot && activeSlot.ms !== lastActiveSlotMs) {
+      lastActiveSlotMs = activeSlot.ms;
+      fallbackKecList.forEach(kec => {
+        const item = weatherById[kec.id];
+        if (item && Array.isArray(item.allSlots)) {
+          weatherById[kec.id] = buildWeatherView(kec, item.allSlots, item.kelurahan, item.adm4, item.source);
+        }
+      });
+      updateCityHighlights();
+      updateFilterCounts();
+      filterQuickList();
+      selectKecamatan(selectedKecId, false);
+    }
+  }
+}
+
+setInterval(updateLiveClockTick, 1000);
+
+// Animasi latar belakang bergerak lembut di atas peta
 function initBackgroundMotion() {
   const canvas = document.getElementById('bg-motion-canvas');
   if (!canvas) return;
@@ -146,6 +202,7 @@ function initBackgroundMotion() {
 }
 
 function initMap() {
+  updateLiveClockTick();
   initBackgroundMotion();
   const transparentTile = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
@@ -251,66 +308,43 @@ function setBasemap(type) {
   }
 }
 
-function parseBmkgLocalMs(localDateStr) {
-  if (!localDateStr || typeof localDateStr !== 'string') return NaN;
-  const iso = localDateStr.trim().replace(' ', 'T') + '+07:00';
-  return Date.parse(iso);
-}
-
-function formatWibClock(ms) {
-  if (!Number.isFinite(ms)) return '--:--';
-  return new Date(ms).toLocaleTimeString('id-ID', {
-    timeZone: 'Asia/Jakarta',
-    hour: '2-digit',
-    minute: '2-digit'
-  }).replace('.', ':');
-}
-
-// Cek apakah kode/deskripsi resmi BMKG menyatakan kondisi hujan
-function isBmkgRainCondition(bmkgCode, desc) {
+// Kategorisasi resmi cuaca BMKG tanpa manipulasi: Cerah, Berawan, atau Hujan
+function classifyBmkgCondition(bmkgCode, desc) {
   const c = Number(bmkgCode);
-  const d = String(desc || '').toLowerCase();
-  if ([60, 61, 63, 65, 80, 95, 97].includes(c)) return true;
-  if (d.includes('hujan') || d.includes('gerimis') || d.includes('petir')) return true;
-  return false;
+  const d = String(desc || '').toLowerCase().trim();
+
+  // 1. Hujan (kode BMKG 60, 61, 63, 65, 80, 95, 97 atau mengandung kata hujan/gerimis/petir)
+  if (
+    [60, 61, 63, 65, 80, 95, 97].includes(c) ||
+    d.includes('hujan') ||
+    d.includes('gerimis') ||
+    d.includes('petir')
+  ) {
+    return 'rain';
+  }
+
+  // 2. Cerah / Cerah Berawan (kode BMKG 0, 1, 2 atau mengandung kata cerah)
+  if ([0, 1, 2].includes(c) || d.includes('cerah')) {
+    return 'sunny';
+  }
+
+  // 3. Berawan / Berawan Tebal / Udara Kabur / Kabut (kode BMKG 3, 4, 5, 10, 45)
+  return 'cloudy';
 }
 
-function normalizeBmkgPayload(kec, rawJson) {
-  const admInfo = getAdm4Info(kec);
-  const dataArr = rawJson && Array.isArray(rawJson.data) ? rawJson.data : [];
-  const firstEntry = dataArr[0] || {};
-  const nestedCuaca = Array.isArray(firstEntry.cuaca) ? firstEntry.cuaca : [];
-  const slots = nestedCuaca.flat().filter(s => s && (s.local_datetime || s.utc_datetime));
+function getCurrentSlotFromList(parsedSlots, nowMs) {
+  let curIdx = 0;
+  for (let i = 0; i < parsedSlots.length; i++) {
+    if (parsedSlots[i].ms <= nowMs) {
+      curIdx = i;
+    } else {
+      break;
+    }
+  }
+  return parsedSlots[curIdx] || parsedSlots[0];
+}
 
-  if (!slots.length) return null;
-
-  const parsedSlots = slots.map(s => {
-    const ms = s.local_datetime
-      ? parseBmkgLocalMs(s.local_datetime)
-      : Date.parse(s.utc_datetime ? s.utc_datetime.replace(' ', 'T') + 'Z' : s.datetime);
-    const wCode = typeof s.weather === 'number' ? s.weather : Number(s.weather || 1);
-    const wDesc = s.weather_desc || 'Cerah Berawan';
-    const rawTp = typeof s.tp === 'number' ? s.tp : Number(s.tp || 0);
-    const raining = isBmkgRainCondition(wCode, wDesc);
-
-    return {
-      ms,
-      localLabel: formatWibClock(ms),
-      t: typeof s.t === 'number' ? s.t : Number(s.t || 25),
-      hu: typeof s.hu === 'number' ? s.hu : Number(s.hu || 70),
-      ws: typeof s.ws === 'number' ? s.ws : Number(s.ws || 6),
-      wd: s.wd || '',
-      tp: raining ? Number((rawTp > 0 ? rawTp : 0.8).toFixed(1)) : 0,
-      rawTp: Number(rawTp.toFixed(1)),
-      tcc: typeof s.tcc === 'number' ? s.tcc : Number(s.tcc || 40),
-      weather: wCode,
-      weather_desc: wDesc,
-      vs_text: s.vs_text || '> 10 km'
-    };
-  }).filter(s => Number.isFinite(s.ms)).sort((a, b) => a.ms - b.ms);
-
-  if (!parsedSlots.length) return null;
-
+function buildWeatherView(kec, parsedSlots, kelurahan, adm4, source) {
   const nowMs = Date.now();
   let curIdx = 0;
   for (let i = 0; i < parsedSlots.length; i++) {
@@ -322,28 +356,37 @@ function normalizeBmkgPayload(kec, rawJson) {
   }
 
   const activeSlot = parsedSlots[curIdx];
-  const nextSlot = parsedSlots[curIdx + 1] || activeSlot;
+  const nextSlot = parsedSlots[curIdx + 1] || null;
+  const endMs = nextSlot ? nextSlot.ms : (activeSlot.ms + 3 * 3600000);
 
   let ratio = 0;
-  if (nextSlot.ms > activeSlot.ms && nowMs >= activeSlot.ms && nowMs <= nextSlot.ms) {
+  if (nextSlot && nextSlot.ms > activeSlot.ms && nowMs >= activeSlot.ms && nowMs <= nextSlot.ms) {
     ratio = (nowMs - activeSlot.ms) / (nextSlot.ms - activeSlot.ms);
   }
-  const liveTemp = Number((activeSlot.t + (nextSlot.t - activeSlot.t) * ratio).toFixed(1));
-  const liveHumidity = Math.round(activeSlot.hu + (nextSlot.hu - activeSlot.hu) * ratio);
-  const liveWind = Number((activeSlot.ws + (nextSlot.ws - activeSlot.ws) * ratio).toFixed(1));
+
+  const liveTemp = nextSlot
+    ? Number((activeSlot.t + (nextSlot.t - activeSlot.t) * ratio).toFixed(1))
+    : activeSlot.t;
+  const liveHumidity = nextSlot
+    ? Math.round(activeSlot.hu + (nextSlot.hu - activeSlot.hu) * ratio)
+    : activeSlot.hu;
+  const liveWind = nextSlot
+    ? Number((activeSlot.ws + (nextSlot.ws - activeSlot.ws) * ratio).toFixed(1))
+    : activeSlot.ws;
 
   const upcomingSlots = parsedSlots.slice(curIdx, curIdx + 6);
 
   return {
-    source: 'BMKG',
-    adm4: admInfo.adm4,
-    kelurahan: (firstEntry.lokasi && firstEntry.lokasi.desa) || admInfo.kelurahan,
-    slotRange: `${activeSlot.localLabel}–${nextSlot.localLabel} WIB`,
+    source,
+    adm4,
+    kelurahan,
+    allSlots: parsedSlots,
+    activeSlotMs: activeSlot.ms,
+    slotRange: `${formatWibClock(activeSlot.ms)}–${formatWibClock(endMs)} WIB`,
     current: {
       temperature_2m: liveTemp,
       relative_humidity_2m: liveHumidity,
       precipitation: activeSlot.tp,
-      forecast_tp_3h: activeSlot.rawTp,
       wind_speed_10m: liveWind,
       wind_dir: activeSlot.wd,
       cloud_cover: Math.round(activeSlot.tcc),
@@ -355,51 +398,77 @@ function normalizeBmkgPayload(kec, rawJson) {
   };
 }
 
+function normalizeBmkgPayload(kec, rawJson) {
+  const admInfo = getAdm4Info(kec);
+  const dataArr = rawJson && Array.isArray(rawJson.data) ? rawJson.data : [];
+  const firstEntry = dataArr[0] || {};
+  const nestedCuaca = Array.isArray(firstEntry.cuaca) ? firstEntry.cuaca : [];
+  const slots = nestedCuaca.flat().filter(s => s && (s.utc_datetime || s.local_datetime || s.datetime));
+
+  if (!slots.length) return null;
+
+  const parsedSlots = slots.map(s => {
+    const ms = parseBmkgSlotMs(s);
+    const wCode = typeof s.weather === 'number' ? s.weather : Number(s.weather ?? 1);
+    const wDesc = s.weather_desc || 'Cerah Berawan';
+    const rawTp = typeof s.tp === 'number' ? s.tp : Number(s.tp || 0);
+
+    return {
+      ms,
+      localLabel: formatWibClock(ms),
+      t: typeof s.t === 'number' ? s.t : Number(s.t || 25),
+      hu: typeof s.hu === 'number' ? s.hu : Number(s.hu || 70),
+      ws: typeof s.ws === 'number' ? s.ws : Number(s.ws || 6),
+      wd: s.wd || '',
+      tp: Number(rawTp.toFixed(1)),
+      tcc: typeof s.tcc === 'number' ? s.tcc : Number(s.tcc || 40),
+      weather: wCode,
+      weather_desc: wDesc,
+      vs_text: s.vs_text || '> 10 km'
+    };
+  }).filter(s => Number.isFinite(s.ms)).sort((a, b) => a.ms - b.ms);
+
+  if (!parsedSlots.length) return null;
+
+  const kelurahan = (firstEntry.lokasi && firstEntry.lokasi.desa) || admInfo.kelurahan;
+  return buildWeatherView(kec, parsedSlots, kelurahan, admInfo.adm4, 'BMKG');
+}
+
 function createInitialEstimate(kec) {
   const elev = kec.elevation || 700;
   const admInfo = getAdm4Info(kec);
   const baseTemp = Number((27.0 - ((elev - 666) * 0.015)).toFixed(1));
   const nowMs = Date.now();
 
-  const upcomingSlots = Array.from({ length: 5 }, (_, i) => {
+  const slots = Array.from({ length: 6 }, (_, i) => {
     const slotMs = nowMs + i * 3 * 3600000;
-    const h = new Date(slotMs).getHours();
+    const h = getWibHour(slotMs);
     const diurnal = Math.sin(((h - 6) / 24) * Math.PI * 2) * 2.4;
+    const isCloudy = h >= 13 && h <= 17;
     return {
       ms: slotMs,
       localLabel: formatWibClock(slotMs),
       t: Number((baseTemp + diurnal).toFixed(1)),
-      tcc: h >= 13 && h <= 17 ? 65 : 30,
+      hu: elev > 760 ? 72 : 64,
+      ws: 7.0,
+      wd: 'SW',
       tp: 0,
-      weather_desc: h >= 13 && h <= 17 ? 'Berawan' : 'Cerah Berawan'
+      tcc: isCloudy ? 65 : 30,
+      weather: isCloudy ? 3 : 1,
+      weather_desc: isCloudy ? 'Berawan' : 'Cerah Berawan',
+      vs_text: '> 10 km'
     };
   });
 
-  return {
-    source: 'Estimasi',
-    adm4: admInfo.adm4,
-    kelurahan: admInfo.kelurahan,
-    slotRange: 'Memuat BMKG...',
-    current: {
-      temperature_2m: baseTemp,
-      relative_humidity_2m: elev > 760 ? 72 : 64,
-      precipitation: 0,
-      forecast_tp_3h: 0,
-      wind_speed_10m: 7.0,
-      wind_dir: 'SW',
-      cloud_cover: elev > 780 ? 55 : 30,
-      bmkg_code: elev > 780 ? 3 : 1,
-      bmkg_desc: elev > 780 ? 'Berawan' : 'Cerah Berawan',
-      visibility: '> 10 km'
-    },
-    upcomingSlots
-  };
+  const view = buildWeatherView(kec, slots, admInfo.kelurahan, admInfo.adm4, 'Estimasi');
+  view.slotRange = 'Menyinkronkan BMKG...';
+  return view;
 }
 
-async function fetchSingleBmkgKecamatan(kec) {
+async function fetchSingleBmkgKecamatan(kec, attempt = 1) {
   const admInfo = getAdm4Info(kec);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7000);
+  const timer = setTimeout(() => controller.abort(), 7500);
 
   try {
     const url = `https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=${encodeURIComponent(admInfo.adm4)}&_t=${Date.now()}`;
@@ -412,6 +481,9 @@ async function fetchSingleBmkgKecamatan(kec) {
     return { kecId: kec.id, data: normalized };
   } catch (e) {
     clearTimeout(timer);
+    if (attempt < 2) {
+      return fetchSingleBmkgKecamatan(kec, attempt + 1);
+    }
     return { kecId: kec.id, data: null };
   }
 }
@@ -448,13 +520,13 @@ async function fetchAllBandungWeather() {
           nearest = s;
         }
       });
-      const elevDiff = (kec.elevation || 700) - (nearest.kec.elevation || 700);
-      const cloned = JSON.parse(JSON.stringify(nearest.data));
       const admInfo = getAdm4Info(kec);
-      cloned.adm4 = admInfo.adm4;
-      cloned.kelurahan = admInfo.kelurahan;
-      cloned.current.temperature_2m = Number((cloned.current.temperature_2m - elevDiff * 0.0065).toFixed(1));
-      weatherById[kec.id] = cloned;
+      const elevDiff = (kec.elevation || 700) - (nearest.kec.elevation || 700);
+      const clonedSlots = nearest.data.allSlots.map(sl => ({
+        ...sl,
+        t: Number((sl.t - elevDiff * 0.0065).toFixed(1))
+      }));
+      weatherById[kec.id] = buildWeatherView(kec, clonedSlots, admInfo.kelurahan, admInfo.adm4, 'BMKG');
     });
     return true;
   }
@@ -471,7 +543,7 @@ function getSkyIcon(bmkgCode, desc) {
   if (c === 4 || d.includes('berawan tebal')) return '☁️';
   if (c === 5 || c === 10 || c === 45 || d.includes('kabut') || d.includes('kabur')) return '🌫️';
   if (c === 60 || d.includes('hujan ringan')) return '🌦️';
-  if (c === 61 || c === 63 || c === 80 || d.includes('hujan')) return '🌧️';
+  if (c === 61 || c === 63 || c === 65 || c === 80 || d.includes('hujan')) return '🌧️';
   if (c >= 95 || d.includes('petir')) return '⛈️';
   return '🌤️';
 }
@@ -484,27 +556,26 @@ function getWeatherStatus(kec) {
   const rain = Number(cur.precipitation || 0);
   const cloud = Number(cur.cloud_cover || 0);
   const dLower = desc.toLowerCase();
-  const raining = isBmkgRainCondition(code, desc);
+  const category = classifyBmkgCondition(code, desc);
 
   const nextSlot = Array.isArray(w.upcomingSlots) && w.upcomingSlots[1] ? w.upcomingSlots[1] : null;
   const nextNote = nextSlot
     ? ` Prakiraan BMKG pukul ${nextSlot.localLabel} WIB: ${nextSlot.weather_desc} (${nextSlot.t}°C).`
     : '';
 
-  // 1. Siaga Genangan / Cuaca Ekstrem (hanya jika BMKG menyatakan hujan lebat/petir)
-  if (raining && (code === 63 || code === 65 || code >= 95 || dLower.includes('lebat') || dLower.includes('petir') || rain >= 4.0 || (rain >= 2.0 && (kec.elevation || 700) < 690))) {
-    return {
-      level: 'SIAGA GENANGAN',
-      code: 'alert',
-      color: '#ef4444',
-      pillBg: '#fee2e2',
-      pillColor: '#b91c1c',
-      advice: `BMKG memprakirakan ${desc} (${rain} mm) di wilayah ${kec.name} (${kec.elevation} mdpl). Waspadai potensi genangan di sekitar ${kec.hotspot}.${nextNote}`
-    };
-  }
-
-  // 2. Waspada Hujan (hanya jika status resmi BMKG adalah Hujan Ringan / Sedang / Lokal)
-  if (raining) {
+  // 1. Kategori HUJAN (murni jika kondisi resmi BMKG adalah Hujan)
+  if (category === 'rain') {
+    const isHeavy = code === 63 || code === 65 || code >= 95 || dLower.includes('lebat') || dLower.includes('petir') || rain >= 5.0;
+    if (isHeavy) {
+      return {
+        level: 'SIAGA GENANGAN',
+        code: 'alert',
+        color: '#ef4444',
+        pillBg: '#fee2e2',
+        pillColor: '#b91c1c',
+        advice: `BMKG memprakirakan ${desc} (${rain} mm) di wilayah ${kec.name} (${kec.elevation} mdpl). Waspadai potensi genangan di sekitar ${kec.hotspot}.${nextNote}`
+      };
+    }
     return {
       level: 'WASPADA HUJAN',
       code: 'rain',
@@ -515,26 +586,26 @@ function getWeatherStatus(kec) {
     };
   }
 
-  // 3. Berawan / Berawan Tebal / Berkabut (kode BMKG 3, 4, 5, 10, 45)
-  if (code === 3 || code === 4 || code === 5 || code === 10 || code === 45 || dLower.includes('berawan tebal') || dLower === 'berawan' || dLower.includes('kabut') || dLower.includes('kabur')) {
+  // 2. Kategori CERAH (murni jika kondisi resmi BMKG adalah Cerah atau Cerah Berawan)
+  if (category === 'sunny') {
     return {
-      level: 'BERAWAN / TEDUH',
-      code: 'cloudy',
-      color: '#0ea5e9',
-      pillBg: '#e0f2fe',
-      pillColor: '#0369a1',
-      advice: `BMKG mencatat kondisi ${desc} (tutupan awan ${cloud}%) di ${kec.name} (${kec.elevation} mdpl), suhu ${cur.temperature_2m}°C dan tidak hujan.${nextNote}`
+      level: 'CERAH / KONDUSIF',
+      code: 'sunny',
+      color: '#10b981',
+      pillBg: '#d1fae5',
+      pillColor: '#047857',
+      advice: `BMKG mencatat kondisi ${desc} (tutupan awan ${cloud}%) di ${kec.name} (${kec.elevation} mdpl). Cuaca cerah dan kondusif untuk aktivitas di sekitar ${kec.hotspot}.${nextNote}`
     };
   }
 
-  // 4. Cerah / Cerah Berawan (kode BMKG 0, 1, 2)
+  // 3. Kategori BERAWAN (murni jika kondisi resmi BMKG adalah Berawan / Berawan Tebal / Kabut)
   return {
-    level: 'CERAH / KONDUSIF',
-    code: 'sunny',
-    color: '#10b981',
-    pillBg: '#d1fae5',
-    pillColor: '#047857',
-    advice: `BMKG mencatat kondisi ${desc} (tutupan awan ${cloud}%) di ${kec.name} (${kec.elevation} mdpl). Cuaca kondusif untuk aktivitas di sekitar ${kec.hotspot}.${nextNote}`
+    level: 'BERAWAN / TEDUH',
+    code: 'cloudy',
+    color: '#0ea5e9',
+    pillBg: '#e0f2fe',
+    pillColor: '#0369a1',
+    advice: `BMKG mencatat kondisi ${desc} (tutupan awan ${cloud}%) di ${kec.name} (${kec.elevation} mdpl), suhu ${cur.temperature_2m}°C dan tidak hujan.${nextNote}`
   };
 }
 
@@ -621,6 +692,7 @@ function selectKecamatan(kecId, fly = true) {
   selectedKecId = kecId;
   const kec = fallbackKecList.find(k => k.id === kecId) || fallbackKecList[0];
   const w = weatherById[kec.id] || createInitialEstimate(kec);
+  if (w.activeSlotMs) lastActiveSlotMs = w.activeSlotMs;
   const status = getWeatherStatus(kec);
   const cur = w.current || {};
   const icon = getSkyIcon(cur.bmkg_code, cur.bmkg_desc);
@@ -796,12 +868,9 @@ async function refreshAllData() {
   if (btnEl) btnEl.innerText = '↻ Memuat...';
 
   const isLive = await fetchAllBandungWeather();
-  lastFetchTimestamp = Date.now();
-  lastSyncTimeText = new Date().toLocaleTimeString('id-ID', {
-    timeZone: 'Asia/Jakarta',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
+  const nowMs = Date.now();
+  lastFetchTimestamp = nowMs;
+  lastSyncTimeText = formatWibClock(nowMs, false);
 
   updateCityHighlights();
   updateFilterCounts();
